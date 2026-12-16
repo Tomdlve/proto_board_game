@@ -8,20 +8,13 @@
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <strong>THE LOST THREAD</strong> <span class="badge">PROTO</span>
-      <span id="tileLabel" class="tile-label">Lobby</span>
-    </div>
-    <div class="topbar-right">
-      <span id="wsStatus" class="status-pill">Connexion...</span>
-      <button id="btnReset" class="btn-small">↻ Recommencer</button>
-    </div>
+    <strong>THE LOST THREAD</strong>
+    <button id="btnReset" class="btn-small">↻ Recommencer</button>
   </header>
 
   <!-- BANDEAU GUIDE : QUOI FAIRE MAINTENANT -->
   <div class="guide-bar">
     <div id="guideMain" class="guide-main">Connexion au serveur...</div>
-    <div id="guideLast" class="guide-last"></div>
   </div>
 
   <main class="layout">
@@ -43,13 +36,14 @@
       <div class="bottom-panels">
         <!-- ENCART DÉ -->
         <div class="box dice-box">
-          <div class="box-title">1. Dé & Déplacement</div>
+          <div class="box-title">Dé</div>
           <div class="dice-top">
             <div id="diceFace" class="dice-face">-</div>
             <div id="diceInfo" class="dice-info">Lance le dé pour te déplacer ou attaquer.</div>
           </div>
           <div id="diceButtons" class="dice-buttons">
             <button id="btnRollMove" class="btn-yellow" disabled>🎲 Se déplacer</button>
+            <button id="btnRollSearchFree" class="btn-light" disabled>🔍 Fouiller (1 action, pair)</button>
           </div>
         </div>
 
@@ -81,8 +75,7 @@
     <!-- COLONNE DROITE : ENCART TÉLÉPHONE (APPLICATION COMPAGNON) -->
     <aside class="phone-col">
       <div class="phone-header-row">
-        <span class="phone-label">📱 Téléphone (App compagnon)</span>
-        <span id="phoneStepBadge" class="phone-step-badge">Étape 1</span>
+        <span class="phone-label">📱 Téléphone</span>
       </div>
       <div class="phone-frame">
         <div id="phoneContent" class="phone-content">

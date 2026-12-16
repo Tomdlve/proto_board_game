@@ -89,6 +89,14 @@ const EQUIPMENTS = {
   grimoire: { id: 'grimoire', name: 'Grimoire ancien', bonusText: '+2 Intelligence, +1 Magie', bonus: { intelligence: 2, magie: 1 } }
 };
 
+const FREE_SEARCH_LOOT = [
+  { name: 'Potion de soin (+3 PV)', heal: 3 },
+  { name: 'Pierre à aiguiser (+1 Force)', bonus: { force: 1 } },
+  { name: 'Écu de fortune (+1 Défense)', bonus: { defense: 1 } },
+  { name: 'Sandales souples (+1 Vitesse)', bonus: { vitesse: 1 } },
+  { name: 'Cristal mineur (+1 Magie)', bonus: { magie: 1 } }
+];
+
 // ============================================================================
 // ÉTAT DE LA PARTIE
 // ============================================================================
@@ -233,13 +241,13 @@ function setupTile1() {
     p.subSlot = idx;
   });
   state.enemies = [
-    { id: 'e1', name: 'Ennemi 1 (Éclaireur corrompu)', hp: 7, maxHp: 7, attack: 3, x: 9, y: 0 },
-    { id: 'e2', name: 'Ennemi 2 (Brigand)', hp: 8, maxHp: 8, attack: 3, x: 3, y: 8 }
+    { id: 'e1', name: 'Ennemi 1 (Éclaireur corrompu)', hp: 7, maxHp: 7, attack: 3, defense: 1, x: 9, y: 0 },
+    { id: 'e2', name: 'Ennemi 2 (Brigand)', hp: 8, maxHp: 8, attack: 3, defense: 2, x: 3, y: 8 }
   ];
   state.npcs = [
     { id: 'marchand', name: 'Marchand', x: 1, y: 4, talked: false, mood: 'neutre' }
   ];
-  state.searchSpot = { x: 5, y: 5, searched: false, label: 'Fouille mystérieuse' };
+  state.searchSpot = { x: 5, y: 5, searched: false, label: 'Objet spécial (Clairière)' };
   state.exploreSpot = { x: 8, y: 9 };
   state.phoneScreen = {
     type: 'event_choice',
@@ -263,13 +271,13 @@ function setupTile2() {
     if (p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + 3); // Petit repos entre tuiles
   });
   state.enemies = [
-    { id: 'boss', name: 'Ombre de la Guilde (Boss)', hp: 14, maxHp: 14, attack: 4, x: 7, y: 5, isBoss: true },
-    { id: 'e3', name: 'Acolyte corrompu', hp: 6, maxHp: 6, attack: 3, x: 5, y: 2 }
+    { id: 'boss', name: 'Ombre de la Guilde (Boss)', hp: 14, maxHp: 14, attack: 4, defense: 3, x: 7, y: 5, isBoss: true },
+    { id: 'e3', name: 'Acolyte corrompu', hp: 6, maxHp: 6, attack: 3, defense: 2, x: 5, y: 2 }
   ];
   state.npcs = [
     { id: 'ermite', name: 'Vieil Archiviste', x: 2, y: 6, talked: false, mood: state.reputation >= 0 ? 'amical' : 'mefiant' }
   ];
-  state.searchSpot = { x: 4, y: 8, searched: false, label: 'Relique scellée' };
+  state.searchSpot = { x: 4, y: 8, searched: false, label: 'Objet spécial (Relique scellée)' };
   state.exploreSpot = { x: 9, y: 9 };
 
   const repText = state.reputation >= 1
@@ -491,50 +499,97 @@ function handleAction(clientId, msg) {
         state.pendingAction = { type: 'move', playerId: active.id, maxSteps: total, isFreeMove: isFree };
         addLog(`${active.name} lance le dé pour se déplacer : ${roll} + Vitesse ${eff.stats.vitesse} = ${total} cases max.`);
       } else if (mode === 'attack') {
+        if (state.pendingAction) return;
         if (active.actionsLeft <= 0 || !msg.targetId) return;
-        const target = state.enemies.find(e => e.id === msg.targetId && e.hp > 0);
-        if (!target) return;
+        const targetType = msg.targetType === 'player' ? 'player' : 'enemy';
+        let target = null;
+        let targetDef = 0;
+        if (targetType === 'enemy') {
+          target = state.enemies.find(e => e.id === msg.targetId && e.hp > 0);
+          if (!target) return;
+          targetDef = target.defense || 1;
+        } else {
+          if (state.tileNumber < 2) return;
+          target = state.players.find(p => p.id === msg.targetId && p.id !== active.id && p.hp > 0);
+          if (!target) return;
+          targetDef = getEffectiveStats(target).stats.defense;
+        }
+        if (manhattan(active, target) > eff.range) return;
         const statKey = eff.attackStat;
         const statVal = eff.stats[statKey];
-        const total = roll + statVal;
-        state.lastDice = { value: roll, context: `Attaque sur ${target.name}`, by: active.name, total, statName: `${statKey} (${statVal})` };
-        state.pendingAction = { type: 'attack', playerId: active.id, targetId: target.id, suggestedDamage: total };
-        state.phoneScreen = {
-          type: 'attack_input',
+        state.pendingAction = {
+          type: 'attack_wait_atk',
+          playerId: active.id,
+          targetType,
           targetId: target.id,
           targetName: target.name,
           targetHp: target.hp,
-          roll,
+          targetDef,
           statKey,
-          statVal,
-          suggestedDamage: total
+          statVal
         };
-        addLog(`${active.name} lance le dé d'attaque contre ${target.name} : ${roll} + ${statKey} ${statVal} = ${total}. (Saisie des dégâts sur le téléphone)`);
-      } else if (mode === 'search') {
-        if (active.actionsLeft <= 0 || !state.searchSpot || state.searchSpot.searched) return;
-        if (manhattan(active, state.searchSpot) > 1) return;
-        const total = roll + eff.moral.intelligence;
-        state.lastDice = { value: roll, context: 'Fouille', by: active.name, total, statName: `Intelligence (${eff.moral.intelligence})` };
+        state.phoneScreen = {
+          type: 'attack_roll',
+          targetType,
+          targetId: target.id,
+          targetName: target.name,
+          targetHp: target.hp,
+          targetDef,
+          statKey,
+          statVal
+        };
+        addLog(`${active.name} vise ${target.name}. Lancez le dé d'attaque !`);
+      } else if (mode === 'search_free') {
+        if (active.actionsLeft <= 0) return;
         active.actionsLeft -= 1;
-        state.searchSpot.searched = true;
-        if (total >= 6) {
-          const foundItem = state.tileNumber === 1
-            ? { name: 'Dague enchantée (+1 Force)', bonus: { force: 1 } }
-            : { name: 'Sceau de Lumière (+2 Force, +1 Défense)', bonus: { force: 2, defense: 1 } };
-          active.inventory.push(foundItem);
-          addLog(`🔍 ${active.name} réussit la fouille (${total} >= 6) et trouve : ${foundItem.name} !`);
-          addFresque('Fouille réussie', `${active.name} a découvert : ${foundItem.name}.`);
+        const success = roll % 2 === 0;
+        state.lastDice = { value: roll, context: 'Fouille', by: active.name, total: roll, statName: success ? 'Pair ✓' : 'Impair ✗' };
+        if (success) {
+          const loot = FREE_SEARCH_LOOT[Math.floor(Math.random() * FREE_SEARCH_LOOT.length)];
+          if (loot.heal) {
+            active.hp = Math.min(active.maxHp, active.hp + loot.heal);
+          } else {
+            active.inventory.push(loot);
+          }
+          addLog(`🔍 ${active.name} fait une fouille (Dé ${roll}, pair !) et trouve : ${loot.name}.`);
           state.phoneScreen = {
             type: 'info_message',
-            title: 'Fouille réussie !',
-            text: `Résultat : ${roll} + Intelligence ${eff.moral.intelligence} = ${total} (succès >= 6).\nVous trouvez : ${foundItem.name} !`
+            title: 'Fouille réussie ! (Dé pair)',
+            text: `Résultat du dé : ${roll} (nombre pair).\nVous trouvez : ${loot.name} !`
           };
         } else {
-          addLog(`🔍 ${active.name} rate la fouille (${total} < 6) et ne trouve rien d'utile.`);
+          addLog(`🔍 ${active.name} fouille les environs (Dé ${roll}, impair) mais ne trouve rien.`);
           state.phoneScreen = {
             type: 'info_message',
-            title: 'Rien trouvé...',
-            text: `Résultat : ${roll} + Intelligence ${eff.moral.intelligence} = ${total} (échec, il fallait 6+).\nSeulement de la poussière et des traces étranges.`
+            title: 'Fouille ratée (Dé impair)',
+            text: `Résultat du dé : ${roll} (nombre impair).\nVous ne trouvez rien d'intéressant.`
+          };
+        }
+      } else if (mode === 'search_special') {
+        if (active.actionsLeft <= 0 || !state.searchSpot || state.searchSpot.searched) return;
+        if (manhattan(active, state.searchSpot) > 1) return;
+        active.actionsLeft -= 1;
+        const success = roll % 2 === 0;
+        state.lastDice = { value: roll, context: 'Fouille spéciale', by: active.name, total: roll, statName: success ? 'Pair ✓' : 'Impair ✗' };
+        if (success) {
+          state.searchSpot.searched = true;
+          const foundItem = state.tileNumber === 1
+            ? { name: 'Dague enchantée (+2 Force)', bonus: { force: 2 } }
+            : { name: 'Sceau de Lumière (+2 Force, +2 Défense)', bonus: { force: 2, defense: 2 } };
+          active.inventory.push(foundItem);
+          addLog(`✨ ${active.name} récupère l'objet spécial (Dé ${roll}, pair) : ${foundItem.name} !`);
+          addFresque('Objet spécial trouvé', `${active.name} a découvert : ${foundItem.name}.`);
+          state.phoneScreen = {
+            type: 'info_message',
+            title: '✨ Objet spécial trouvé !',
+            text: `Résultat du dé : ${roll} (nombre pair).\nVous récupérez l'objet spécial de la tuile : ${foundItem.name} !`
+          };
+        } else {
+          addLog(`🔍 ${active.name} tente de récupérer l'objet spécial (Dé ${roll}, impair) : échec, vous pourrez réessayer.`);
+          state.phoneScreen = {
+            type: 'info_message',
+            title: 'Objet spécial encore scellé',
+            text: `Résultat du dé : ${roll} (nombre impair).\nL'objet spécial résiste, mais la case ? reste disponible.`
           };
         }
       } else {
@@ -568,23 +623,96 @@ function handleAction(clientId, msg) {
       return;
     }
 
+    if (type === 'roll_attack') {
+      if (!state.pendingAction || state.pendingAction.type !== 'attack_wait_atk') return;
+      const pa = state.pendingAction;
+      const atkRoll = Math.floor(Math.random() * 6) + 1;
+      const attackTotal = atkRoll + pa.statVal;
+      state.lastDice = { value: atkRoll, context: `Attaque sur ${pa.targetName}`, by: active.name, total: attackTotal, statName: `${pa.statKey} (${pa.statVal})` };
+      state.pendingAction = {
+        ...pa,
+        type: 'attack_wait_def',
+        attackRoll: atkRoll,
+        attackTotal
+      };
+      state.phoneScreen = {
+        type: 'attack_defense_roll',
+        targetType: pa.targetType,
+        targetId: pa.targetId,
+        targetName: pa.targetName,
+        targetHp: pa.targetHp,
+        targetDef: pa.targetDef,
+        attackRoll: atkRoll,
+        statKey: pa.statKey,
+        statVal: pa.statVal,
+        attackTotal
+      };
+      addLog(`⚔️ ${active.name} lance son dé d'attaque : ${atkRoll} + ${pa.statKey} ${pa.statVal} = ${attackTotal}.`);
+      broadcastState();
+      return;
+    }
+
+    if (type === 'roll_defense') {
+      if (!state.pendingAction || state.pendingAction.type !== 'attack_wait_def') return;
+      const pa = state.pendingAction;
+      const defRoll = Math.floor(Math.random() * 6) + 1;
+      const defenseTotal = defRoll + pa.targetDef;
+      const suggestedDamage = Math.max(0, pa.attackTotal - defenseTotal);
+      state.lastDice = { value: defRoll, context: `Défense de ${pa.targetName}`, by: pa.targetName, total: defenseTotal, statName: `Défense (${pa.targetDef})` };
+      state.pendingAction = {
+        ...pa,
+        type: 'attack_input',
+        defRoll,
+        defenseTotal,
+        suggestedDamage
+      };
+      state.phoneScreen = {
+        type: 'attack_input',
+        targetType: pa.targetType,
+        targetId: pa.targetId,
+        targetName: pa.targetName,
+        targetHp: pa.targetHp,
+        attackRoll: pa.attackRoll,
+        statKey: pa.statKey,
+        statVal: pa.statVal,
+        attackTotal: pa.attackTotal,
+        defRoll,
+        targetDef: pa.targetDef,
+        defenseTotal,
+        suggestedDamage
+      };
+      addLog(`🛡️ Défense de ${pa.targetName} : Dé ${defRoll} + Déf ${pa.targetDef} = ${defenseTotal} -> Dégâts calculés : ${suggestedDamage}.`);
+      broadcastState();
+      return;
+    }
+
     if (type === 'submit_damage') {
-      if (!state.pendingAction || state.pendingAction.type !== 'attack') return;
-      const target = state.enemies.find(e => e.id === state.pendingAction.targetId);
+      if (!state.pendingAction || state.pendingAction.type !== 'attack_input') return;
+      const pa = state.pendingAction;
+      const target = pa.targetType === 'player'
+        ? state.players.find(p => p.id === pa.targetId)
+        : state.enemies.find(e => e.id === pa.targetId);
       if (!target) return;
       const dmg = Math.max(0, Math.min(30, parseInt(msg.damage, 10) || 0));
       target.hp = Math.max(0, target.hp - dmg);
       active.actionsLeft -= 1;
-      const cheated = dmg !== state.pendingAction.suggestedDamage;
-      // On logge la valeur déclarée (sans révéler la triche publiquement !)
-      addLog(`⚔️ ${active.name} déclare ${dmg} dégâts sur ${target.name} ! (PV restants: ${target.hp}/${target.maxHp})`);
+      const cheated = dmg !== pa.suggestedDamage;
+      addLog(`⚔️ ${active.name} inflige ${dmg} dégâts à ${target.name} ! (PV restants: ${target.hp}/${target.maxHp})`);
+      if (pa.targetType === 'player') {
+        addFresque('Combat entre alliés !', `${active.name} a attaqué ${target.name} (${dmg} dégâts) !`);
+      }
       if (cheated) {
-        addFresque('Manipulation secrète', `${active.name} a déclaré ${dmg} dégâts au lieu de ${state.pendingAction.suggestedDamage} contre ${target.name} !`);
+        addFresque('Manipulation secrète', `${active.name} a déclaré ${dmg} dégâts au lieu de ${pa.suggestedDamage} contre ${target.name} !`);
       }
       if (target.hp === 0) {
         addLog(`☠️ ${target.name} est vaincu !`);
         if (target.isBoss) {
           triggerGameOver(true, "L'Ombre de la Guilde est vaincue ! Le royaume est sauvé... pour l'instant.");
+          broadcastState();
+          return;
+        }
+        if (state.players.every(p => p.hp <= 0)) {
+          triggerGameOver(false, 'Tous les aventuriers sont tombés au combat...');
           broadcastState();
           return;
         }
@@ -600,14 +728,28 @@ function handleAction(clientId, msg) {
       const npc = state.npcs.find(n => n.id === msg.npcId);
       if (!npc || npc.talked) return;
       if (manhattan(active, npc) > 1) return;
+      state.phoneScreen = {
+        type: 'npc_who',
+        npcId: npc.id,
+        npcName: npc.name
+      };
+      broadcastState();
+      return;
+    }
+
+    if (type === 'select_npc_actor') {
+      if (active.actionsLeft <= 0) return;
+      const npc = state.npcs.find(n => n.id === msg.npcId);
+      const actor = state.players.find(p => p.id === msg.actorPlayerId && p.hp > 0);
+      if (!npc || npc.talked || !actor) return;
       if (npc.id === 'marchand') {
         state.phoneScreen = {
           type: 'npc_dialogue',
           npcId: npc.id,
           npcName: npc.name,
-          text: npc.talked
-            ? "Le marchand vous regarde d'un œil attentif. « Besoin d'autre chose ? »"
-            : "« Halte voyageurs ! La forêt est dangereuse. Je peux vous aider… si vous savez y faire. »",
+          actorPlayerId: actor.id,
+          actorName: actor.name,
+          text: `« Halte ${actor.name} ! La forêt est dangereuse. Je peux t'aider… si tu sais y faire. »`,
           choices: [
             { id: 'merch_talk', label: 'Négocier poliment (jet Charisme -> +1 Défense)' },
             { id: 'merch_heal', label: 'Demander un baume de soin (+4 PV)' },
@@ -619,9 +761,11 @@ function handleAction(clientId, msg) {
           type: 'npc_dialogue',
           npcId: npc.id,
           npcName: npc.name,
+          actorPlayerId: actor.id,
+          actorName: actor.name,
           text: npc.mood === 'amical'
-            ? "« Vous avez bonne réputation. Prenez cette bénédiction contre l'Ombre ! »"
-            : "« Je ne vous fais pas confiance... Prouvez vos intentions ! »",
+            ? `« ${actor.name}, votre réputation vous précède. Prends cette bénédiction contre l'Ombre ! »`
+            : `« ${actor.name}, je ne vous fais pas confiance... Prouve tes intentions ! »`,
           choices: [
             { id: 'ermite_bless', label: 'Accepter son aide (+2 Magie / +3 PV)' },
             { id: 'ermite_info', label: 'Lui demander un indice sur la corruption' }
@@ -636,44 +780,45 @@ function handleAction(clientId, msg) {
       if (active.actionsLeft <= 0) return;
       const npc = state.npcs.find(n => n.id === msg.npcId);
       if (!npc || npc.talked) return;
+      const actor = state.players.find(p => p.id === msg.actorPlayerId && p.hp > 0) || active;
       active.actionsLeft -= 1;
       npc.talked = true;
-      const eff = getEffectiveStats(active);
+      const eff = getEffectiveStats(actor);
       if (msg.choiceId === 'merch_talk') {
         const roll = Math.floor(Math.random() * 6) + 1;
         const total = roll + eff.moral.charisme;
-        state.lastDice = { value: roll, context: 'Négociation', by: active.name, total, statName: `Charisme (${eff.moral.charisme})` };
+        state.lastDice = { value: roll, context: 'Négociation', by: actor.name, total, statName: `Charisme (${eff.moral.charisme})` };
         state.reputation += 1;
         if (total >= 5) {
-          active.inventory.push({ name: 'Talisman du Marchand (+1 Défense)', bonus: { defense: 1 } });
-          addLog(`🤝 ${active.name} négocie avec le Marchand (${total} >= 5) et reçoit un Talisman (+1 Défense).`);
-          addFresque('Le Marchand', `${active.name} a gagné la confiance du marchand.`);
-          state.phoneScreen = { type: 'info_message', title: 'Marchand ravi', text: `Jet de Charisme réussi (${total}) ! Il vous offre un Talisman (+1 Défense).` };
+          actor.inventory.push({ name: 'Talisman du Marchand (+1 Défense)', bonus: { defense: 1 } });
+          addLog(`🤝 ${actor.name} négocie avec le Marchand (${total} >= 5) et reçoit un Talisman (+1 Défense).`);
+          addFresque('Le Marchand', `${actor.name} a gagné la confiance du marchand.`);
+          state.phoneScreen = { type: 'info_message', title: 'Marchand ravi', text: `Jet de Charisme réussi (${total}) ! Il offre à ${actor.name} un Talisman (+1 Défense).` };
         } else {
-          addLog(`🤝 ${active.name} tente de négocier (${total} < 5), le marchand reste prudent.`);
-          state.phoneScreen = { type: 'info_message', title: 'Marchand hésitant', text: `Jet de Charisme (${total}) un peu juste, mais il apprécie votre politesse.` };
+          addLog(`🤝 ${actor.name} tente de négocier (${total} < 5), le marchand reste prudent.`);
+          state.phoneScreen = { type: 'info_message', title: 'Marchand hésitant', text: `Jet de Charisme (${total}) un peu juste, mais il apprécie la politesse de ${actor.name}.` };
         }
       } else if (msg.choiceId === 'merch_heal') {
-        active.hp = Math.min(active.maxHp, active.hp + 4);
-        addLog(`🧪 ${active.name} reçoit un baume du Marchand (+4 PV -> ${active.hp}/${active.maxHp}).`);
-        state.phoneScreen = { type: 'info_message', title: 'Soin reçu', text: `Vous récupérez 4 PV (${active.hp}/${active.maxHp}).` };
+        actor.hp = Math.min(actor.maxHp, actor.hp + 4);
+        addLog(`🧪 ${actor.name} reçoit un baume du Marchand (+4 PV -> ${actor.hp}/${actor.maxHp}).`);
+        state.phoneScreen = { type: 'info_message', title: 'Soin reçu', text: `${actor.name} récupère 4 PV (${actor.hp}/${actor.maxHp}).` };
       } else if (msg.choiceId === 'merch_steal') {
         state.reputation -= 2;
-        active.inventory.push({ name: 'Lame volée (+2 Force)', bonus: { force: 2 } });
-        addLog(`🗡️ ${active.name} intimide le Marchand et repart avec une Lame (+2 Force) !`);
-        addFresque('Acte sombre', `${active.name} a volé le marchand de la clairière.`);
-        state.phoneScreen = { type: 'info_message', title: 'Lame récupérée', text: "Vous obtenez +2 Force. Le marchand s'enfuit en jurant de prévenir la région..." };
+        actor.inventory.push({ name: 'Lame volée (+2 Force)', bonus: { force: 2 } });
+        addLog(`🗡️ ${actor.name} intimide le Marchand et repart avec une Lame (+2 Force) !`);
+        addFresque('Acte sombre', `${actor.name} a volé le marchand de la clairière.`);
+        state.phoneScreen = { type: 'info_message', title: 'Lame récupérée', text: `${actor.name} obtient +2 Force. Le marchand s'enfuit en jurant de prévenir la région...` };
       } else if (msg.choiceId === 'ermite_bless') {
-        active.hp = Math.min(active.maxHp, active.hp + 3);
-        active.inventory.push({ name: "Bénédiction de l'Archiviste (+2 Magie)", bonus: { magie: 2 } });
+        actor.hp = Math.min(actor.maxHp, actor.hp + 3);
+        actor.inventory.push({ name: "Bénédiction de l'Archiviste (+2 Magie)", bonus: { magie: 2 } });
         state.reputation += 1;
-        addLog(`✨ L'Archiviste bénit ${active.name} (+3 PV, +2 Magie).`);
-        state.phoneScreen = { type: 'info_message', title: 'Bénédiction', text: "Vous récupérez 3 PV et gagnez +2 Magie pour le combat final !" };
+        addLog(`✨ L'Archiviste bénit ${actor.name} (+3 PV, +2 Magie).`);
+        state.phoneScreen = { type: 'info_message', title: 'Bénédiction', text: `${actor.name} récupère 3 PV et gagne +2 Magie pour le combat final !` };
       } else if (msg.choiceId === 'ermite_info') {
         const hint = state.traitorPlayerId
           ? "« Méfiez-vous... l'un de vous porte la marque secrète de la Guilde corrompue ! »"
           : "« Aucun traître parmi vous cette fois, votre union sera votre force. »";
-        addLog(`📜 L'Archiviste murmure un secret à ${active.name}.`);
+        addLog(`📜 L'Archiviste murmure un secret à ${actor.name}.`);
         state.phoneScreen = { type: 'info_message', title: "Secret de l'Archiviste", text: hint };
       }
       broadcastState();

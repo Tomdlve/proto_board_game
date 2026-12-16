@@ -15,15 +15,13 @@
   let revealRoleOpen = false;
 
   // Éléments DOM
-  const elWsStatus = document.getElementById('wsStatus');
-  const elTileLabel = document.getElementById('tileLabel');
   const elGuideMain = document.getElementById('guideMain');
-  const elGuideLast = document.getElementById('guideLast');
   const elTurnPills = document.getElementById('turnPills');
   const elBoard = document.getElementById('board');
   const elDiceFace = document.getElementById('diceFace');
   const elDiceInfo = document.getElementById('diceInfo');
   const btnRollMove = document.getElementById('btnRollMove');
+  const btnRollSearchFree = document.getElementById('btnRollSearchFree');
   const btnReset = document.getElementById('btnReset');
 
   const elCardPlayerName = document.getElementById('cardPlayerName');
@@ -39,7 +37,6 @@
   const elCardEquip = document.getElementById('cardEquip');
   const elCardTurnActions = document.getElementById('cardTurnActions');
   const elPhoneContent = document.getElementById('phoneContent');
-  const elPhoneStepBadge = document.getElementById('phoneStepBadge');
 
   function send(payload) {
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -49,13 +46,8 @@
 
   function connect() {
     ws = new WebSocket(`${wsProto}//${location.host}`);
-    ws.onopen = () => {
-      elWsStatus.textContent = 'Connecté';
-      elWsStatus.classList.add('ok');
-    };
     ws.onclose = () => {
-      elWsStatus.textContent = 'Déconnecté...';
-      elWsStatus.classList.remove('ok');
+      elGuideMain.textContent = 'Déconnecté, reconnexion...';
       setTimeout(connect, 1500);
     };
     ws.onmessage = (evt) => {
@@ -107,84 +99,75 @@
     const active = getActivePlayer();
     const screen = gameState.phoneScreen;
 
-    // Dernière info courte (remplace le journal complet)
-    elGuideLast.textContent = gameState.log && gameState.log.length ? gameState.log[0].replace(/^\[[^\]]+\]\s*/, '') : '';
-
     if (gameState.phase === 'lobby') {
-      elPhoneStepBadge.textContent = 'Étape 1/4 : Lobby';
-      if (!myPlayerIds.length) {
-        elGuideMain.textContent = '👉 Entre ton pseudo dans le téléphone à droite pour rejoindre la partie.';
-      } else {
-        elGuideMain.textContent = '👉 Attends les autres joueurs (ou ajoute un perso local) puis clique sur le bouton vert dans le téléphone.';
-      }
+      elGuideMain.textContent = !myPlayerIds.length
+        ? '👉 Entre ton pseudo dans le téléphone à droite.'
+        : '👉 Ajoute les joueurs puis clique sur Suivant dans le téléphone.';
       return;
     }
 
     if (gameState.phase === 'setup') {
       const curSetup = gameState.players[gameState.setupPlayerIndex];
-      elPhoneStepBadge.textContent = `Étape 2/4 : Perso (${gameState.setupPlayerIndex + 1}/${gameState.players.length})`;
       if (curSetup) {
         const mine = myPlayerIds.includes(curSetup.id);
         elGuideMain.textContent = mine
-          ? `📱 Le téléphone est à ${curSetup.name} (toi) : choisis ta classe et ton équipement à droite.`
-          : `📱 Le téléphone est dans les mains de ${curSetup.name}... Attends ton tour.`;
+          ? `👉 ${curSetup.name} : choisis ta classe et ton équipement à droite.`
+          : `⏳ ${curSetup.name} choisit son personnage...`;
       }
       return;
     }
 
     if (gameState.phase === 'role_reveal') {
       const curRev = gameState.players[gameState.revealPlayerIndex];
-      elPhoneStepBadge.textContent = `Étape 3/4 : Secret (${gameState.revealPlayerIndex + 1}/${gameState.players.length})`;
       if (curRev) {
         const mine = myPlayerIds.includes(curRev.id);
         elGuideMain.textContent = mine
-          ? `📱 Passe le téléphone à ${curRev.name} (toi) pour voir ton rôle secret (les autres ne regardent pas !).`
-          : `📱 ${curRev.name} consulte son rôle secret sur le téléphone...`;
+          ? `📱 Passe le téléphone à ${curRev.name} pour voir son rôle secret.`
+          : `📱 ${curRev.name} consulte son rôle secret...`;
       }
       return;
     }
 
     if (gameState.phase === 'tile_event') {
-      elPhoneStepBadge.textContent = `Tuile ${gameState.tileNumber} — Événement`;
-      elGuideMain.textContent = '👉 Lis l’événement d’arrivée dans le téléphone à droite et fais un choix.';
+      elGuideMain.textContent = '👉 Lis l’événement dans le téléphone et fais un choix.';
       return;
     }
 
     if (gameState.phase === 'gameover') {
-      elPhoneStepBadge.textContent = 'Fin de partie';
       elGuideMain.textContent = gameState.victory
-        ? '🎉 Victoire ! Découvre la fresque de la partie dans le téléphone à droite.'
-        : '💀 Défaite ! Découvre le bilan et l’identité du traître à droite.';
+        ? '🎉 Victoire ! Voir la fresque à droite.'
+        : '💀 Défaite ! Voir le bilan à droite.';
       return;
     }
 
     // Phase PLAYING
-    elPhoneStepBadge.textContent = `Tuile ${gameState.tileNumber} — Manche ${gameState.round}`;
     if (!active) return;
 
     if (!isMyTurn()) {
-      elGuideMain.textContent = `⏳ C'est au tour de ${active.name} (${characters[active.charId]?.name || ''}). Regarde son tour en direct.`;
+      elGuideMain.textContent = `⏳ Tour de ${active.name}...`;
       return;
     }
 
     if (gameState.pendingAction && gameState.pendingAction.type === 'move') {
-      elGuideMain.textContent = `📍 Clique sur une CASE BLEUE du plateau pour déplacer ${active.name} (jusqu'à ${gameState.pendingAction.maxSteps} cases).`;
+      elGuideMain.textContent = `📍 Clique une case bleue (max ${gameState.pendingAction.maxSteps} cases).`;
+    } else if (screen && screen.type === 'attack_roll') {
+      elGuideMain.textContent = `⚔️ Lance ton dé d'attaque dans le téléphone.`;
+    } else if (screen && screen.type === 'attack_defense_roll') {
+      elGuideMain.textContent = `🛡️ Lance le dé de défense de ${screen.targetName} dans le téléphone.`;
     } else if (screen && screen.type === 'attack_input') {
-      elGuideMain.textContent = `⚔️ Entre la valeur de dégâts dans le téléphone à droite pour frapper ${screen.targetName} !`;
+      elGuideMain.textContent = `⚔️ Entre les dégâts infligés dans le téléphone.`;
+    } else if (screen && screen.type === 'npc_who') {
+      elGuideMain.textContent = `💬 Choisis qui parle à ${screen.npcName} dans le téléphone.`;
     } else if (screen && screen.type === 'npc_dialogue') {
-      elGuideMain.textContent = `💬 Choisis une réponse au ${screen.npcName} dans le téléphone à droite.`;
+      elGuideMain.textContent = `💬 Réponds à ${screen.npcName} dans le téléphone.`;
     } else if (screen && screen.type === 'info_message') {
-      elGuideMain.textContent = `📱 Lis le résultat dans le téléphone à droite puis clique sur "Continuer".`;
+      elGuideMain.textContent = `📱 Clique sur "Continuer" dans le téléphone.`;
     } else if (screen && screen.type === 'next_tile_guide') {
-      elGuideMain.textContent = `🧭 Changement de tuile ! Suis les instructions dans le téléphone à droite.`;
-    } else if (active.freeMoveLeft > 0 && active.actionsLeft === 2) {
-      elGuideMain.textContent = `👉 À toi (${active.name}) ! Déplace-toi avec le dé en bas, ou interagis dans le téléphone à droite.`;
-    } else if (active.actionsLeft > 0) {
-      elGuideMain.textContent = `👉 Il te reste ${active.actionsLeft} action(s) : attaquer, parler, fouiller, se déplacer ou terminer ton tour.`;
-    } else if (active.freeMoveLeft > 0) {
-      elGuideMain.textContent = `👉 Plus d'actions : tu peux encore faire ton déplacement gratuit ou terminer ton tour.`;
+      elGuideMain.textContent = `🧭 Passe à la tuile suivante dans le téléphone.`;
+    } else if (active.actionsLeft === 0 && active.freeMoveLeft === 0) {
+      elGuideMain.textContent = `✅ Tour fini pour ${active.name} : clique sur "Terminer le tour →".`;
     } else {
-      elGuideMain.textContent = `✅ Tour terminé pour ${active.name} ! Clique sur "Terminer le tour →".`;
+      elGuideMain.textContent = `👉 À toi (${active.name}) : déplace-toi, fouille, attaque ou interagis.`;
     }
   }
 
@@ -203,11 +186,6 @@
 
   function renderAll() {
     if (!gameState) return;
-
-    if (gameState.phase === 'lobby') elTileLabel.textContent = 'Lobby';
-    else if (gameState.phase === 'setup') elTileLabel.textContent = 'Choix des classes & équipements';
-    else if (gameState.phase === 'role_reveal') elTileLabel.textContent = 'Rôles secrets';
-    else elTileLabel.textContent = gameState.tileName;
 
     renderGuide();
     renderTurnPills();
@@ -241,7 +219,7 @@
           cell.title = 'Case Explorer : déplace-toi ici puis clique "Explorer" sur le téléphone';
         }
 
-        // Case Fouille ?
+        // Case Fouille spéciale (?)
         if (gameState.searchSpot && gameState.searchSpot.x === x && gameState.searchSpot.y === y) {
           cell.classList.add('search-cell');
           if (gameState.searchSpot.searched) {
@@ -249,9 +227,9 @@
           } else if (canAct && active.actionsLeft > 0 && manhattan(active, { x, y }) <= 1) {
             cell.classList.add('interactable-cell');
             cell.style.cursor = 'pointer';
-            cell.title = 'Cliquer pour fouiller (1 action, Dé + Intelligence)';
+            cell.title = 'Objet spécial : cliquer pour fouiller (1 action, dé pair)';
             cell.addEventListener('click', () => {
-              if (!pendingMove) send({ type: 'roll_dice', mode: 'search' });
+              if (!pendingMove) send({ type: 'roll_dice', mode: 'search_special' });
             });
           }
           const q = document.createElement('span');
@@ -307,10 +285,10 @@
             tok.title = `${en.name} — ${en.hp}/${en.maxHp} PV. ${inRange ? 'Cliquer pour attaquer !' : 'Approche-toi pour attaquer.'}`;
             tok.addEventListener('click', (e) => {
               e.stopPropagation();
-              if (!canAct || pendingMove) return;
+              if (!canAct || gameState.pendingAction) return;
               if (active.actionsLeft <= 0) return;
               if (inRange) {
-                send({ type: 'roll_dice', mode: 'attack', targetId: en.id });
+                send({ type: 'roll_dice', mode: 'attack', targetType: 'enemy', targetId: en.id });
               } else {
                 alert(`Trop loin ! Portée de ${characters[active.charId].name} : ${eff.range} case(s) (distance : ${manhattan(active, en)}). Déplace-toi d'abord avec le dé.`);
               }
@@ -382,6 +360,7 @@
       btnRollMove.className = 'btn-light';
       btnRollMove.disabled = true;
     }
+    btnRollSearchFree.disabled = !(canAct && active && active.actionsLeft > 0);
   }
 
   // ==========================================================================
@@ -533,25 +512,17 @@
       return;
     }
 
-    // 2. PHASE SETUP (1 TÉLÉPHONE PARTAGÉ -> 1 JOUEUR À LA FOIS)
+    // 2. PHASE SETUP (CHOIX DE CLASSE & ÉQUIPEMENT)
     if (gameState.phase === 'setup') {
       const cur = gameState.players[gameState.setupPlayerIndex];
       if (!cur) return;
       const isMine = myPlayerIds.includes(cur.id);
       const takenChars = new Set(gameState.players.filter(p => p.id !== cur.id && p.charId).map(p => p.charId));
 
-      const holderBar = `
-        <div class="phone-holder-bar">
-          <span>📱 Téléphone → <strong>${escapeHtml(cur.name)}</strong> (${gameState.setupPlayerIndex + 1}/${gameState.players.length})</span>
-        </div>
-      `;
-
       if (!isMine) {
         elPhoneContent.innerHTML = `
-          ${holderBar}
           <h3 class="phone-title">2. Classe & Équipement</h3>
-          <p class="phone-text">Un seul téléphone pour la table ! <strong>${escapeHtml(cur.name)}</strong> est en train de choisir son personnage et son équipement...</p>
-          <div class="phone-hint">Attends que ${escapeHtml(cur.name)} valide pour recevoir le téléphone à ton tour.</div>
+          <p class="phone-text"><strong>${escapeHtml(cur.name)}</strong> choisit son personnage et son équipement (${gameState.setupPlayerIndex + 1}/${gameState.players.length})...</p>
         `;
         return;
       }
@@ -577,8 +548,7 @@
       const nextPlayer = gameState.players[gameState.setupPlayerIndex + 1];
 
       elPhoneContent.innerHTML = `
-        ${holderBar}
-        <h3 class="phone-title">À toi, ${escapeHtml(cur.name)} !</h3>
+        <h3 class="phone-title">Choix de ${escapeHtml(cur.name)} (${gameState.setupPlayerIndex + 1}/${gameState.players.length})</h3>
         <div class="muted"><strong>A.</strong> Choisis ton personnage :</div>
         <div class="setup-grid">${charsHtml}</div>
         ${cur.charId ? `<div class="phone-hint">${escapeHtml(characters[cur.charId].desc)}</div>` : ''}
@@ -586,7 +556,7 @@
         <div class="setup-grid">${equipsHtml}</div>
         <div class="phone-spacer"></div>
         <button id="btnReady" class="btn-green" ${!(cur.charId && cur.equipmentId) ? 'disabled' : ''}>
-          ${isLast ? 'Valider et lancer la partie →' : `Valider et passer le téléphone à ${escapeHtml(nextPlayer.name)} →`}
+          ${isLast ? 'Valider et lancer la partie →' : `Valider (suivant : ${escapeHtml(nextPlayer.name)}) →`}
         </button>
       `;
 
@@ -694,13 +664,58 @@
       const active = getActivePlayer();
       const canAct = isMyTurn() && active;
 
-      // Saisie manuelle des dégâts
+      // Étape 1/3 combat : lancer le dé d'attaque du joueur
+      if (screen && screen.type === 'attack_roll') {
+        elPhoneContent.innerHTML = `
+          <h3 class="phone-title">⚔️ 1/3 — Attaque sur ${escapeHtml(screen.targetName)}</h3>
+          <div class="phone-hint">
+            Ta stat d'attaque : <strong>${escapeHtml(screen.statKey)} (${screen.statVal})</strong><br/>
+            Cible : <strong>${escapeHtml(screen.targetName)}</strong> (PV : ${screen.targetHp}, Déf : ${screen.targetDef})
+          </div>
+          <p class="phone-text">Lance d'abord ton dé d'attaque :</p>
+          <div class="phone-spacer"></div>
+          ${canAct ? `
+            <button id="btnRollAtk" class="btn-yellow">⚔️ Lancer mon dé d'attaque</button>
+            <button id="btnCancelAtk" class="btn-light">Annuler</button>
+          ` : `<p class="muted">En attente du jet d'attaque...</p>`}
+        `;
+        const btnAtk = document.getElementById('btnRollAtk');
+        if (btnAtk) btnAtk.onclick = () => { btnAtk.disabled = true; send({ type: 'roll_attack' }); };
+        const btnCan = document.getElementById('btnCancelAtk');
+        if (btnCan) btnCan.onclick = () => send({ type: 'cancel_pending' });
+        return;
+      }
+
+      // Étape 2/3 combat : lancer le dé de défense de la cible
+      if (screen && screen.type === 'attack_defense_roll') {
+        elPhoneContent.innerHTML = `
+          <h3 class="phone-title">🛡️ 2/3 — Défense de ${escapeHtml(screen.targetName)}</h3>
+          <div class="phone-hint">
+            <strong>Ton attaque :</strong> Dé (${screen.attackRoll}) + ${escapeHtml(screen.statKey)} (${screen.statVal}) = <strong>${screen.attackTotal}</strong><br/>
+            Défense de base de ${escapeHtml(screen.targetName)} : <strong>${screen.targetDef}</strong> (PV : ${screen.targetHp})
+          </div>
+          <p class="phone-text">Lance maintenant le dé de défense de ${escapeHtml(screen.targetName)} :</p>
+          <div class="phone-spacer"></div>
+          ${canAct ? `
+            <button id="btnRollDef" class="btn-yellow">🛡️ Lancer le dé de défense</button>
+            <button id="btnCancelAtk" class="btn-light">Annuler</button>
+          ` : `<p class="muted">En attente du jet de défense...</p>`}
+        `;
+        const btnDef = document.getElementById('btnRollDef');
+        if (btnDef) btnDef.onclick = () => { btnDef.disabled = true; send({ type: 'roll_defense' }); };
+        const btnCan = document.getElementById('btnCancelAtk');
+        if (btnCan) btnCan.onclick = () => send({ type: 'cancel_pending' });
+        return;
+      }
+
+      // Étape 3/3 combat : saisie manuelle des dégâts
       if (screen && screen.type === 'attack_input') {
         elPhoneContent.innerHTML = `
-          <h3 class="phone-title">⚔️ Attaque : ${escapeHtml(screen.targetName)}</h3>
+          <h3 class="phone-title">⚔️ 3/3 — Dégâts sur ${escapeHtml(screen.targetName)}</h3>
           <div class="phone-hint">
-            Dé (<strong>${screen.roll}</strong>) + ${escapeHtml(screen.statKey)} (<strong>${screen.statVal}</strong>) = <strong>${screen.suggestedDamage} dégâts</strong>.<br/>
-            PV actuels de l'ennemi : <strong>${screen.targetHp}</strong>.
+            <strong>Attaque :</strong> ${screen.attackRoll} + ${escapeHtml(screen.statKey)} ${screen.statVal} = <strong>${screen.attackTotal}</strong><br/>
+            <strong>Défense :</strong> ${screen.defRoll} + Déf ${screen.targetDef} = <strong>${screen.defenseTotal}</strong><br/>
+            <strong>Dégâts calculés :</strong> max(0, ${screen.attackTotal} - ${screen.defenseTotal}) = <strong>${screen.suggestedDamage}</strong>
           </div>
           <p class="muted">Entre la valeur totale infligée (le Traître peut tricher en mettant moins !) :</p>
           ${canAct ? `
@@ -709,7 +724,7 @@
               <button id="btnSubmitDmg" class="btn-yellow">Infliger</button>
             </div>
             <button id="btnCancelAtk" class="btn-light">Annuler</button>
-          ` : `<p class="muted">En attente de ${escapeHtml(active.name)}...</p>`}
+          ` : `<p class="muted">En attente de la saisie des dégâts...</p>`}
         `;
         const btnSub = document.getElementById('btnSubmitDmg');
         if (btnSub) btnSub.onclick = () => send({ type: 'submit_damage', damage: document.getElementById('inputDmg').value });
@@ -718,17 +733,41 @@
         return;
       }
 
+      // Sélection : qui interagit avec le PNJ ?
+      if (screen && screen.type === 'npc_who') {
+        const alivePlayers = gameState.players.filter(p => p.hp > 0);
+        elPhoneContent.innerHTML = `
+          <h3 class="phone-title">💬 ${escapeHtml(screen.npcName)}</h3>
+          <p class="phone-text">Qui interagit avec <strong>${escapeHtml(screen.npcName)}</strong> ?</p>
+          ${canAct ? alivePlayers.map(pl => `
+            <button class="entity-card" data-npc-actor="${pl.id}">
+              <span><span class="dot" style="background:${characters[pl.charId]?.color || '#ccc'}"></span> ${escapeHtml(pl.name)} (${escapeHtml(characters[pl.charId]?.name || '')})</span>
+              <span class="hp-badge">Choisir</span>
+            </button>
+          `).join('') : `<p class="muted">En attente du choix du personnage...</p>`}
+          <div class="phone-spacer"></div>
+          ${canAct ? `<button id="btnBackHub" class="btn-light">← Retour</button>` : ''}
+        `;
+        elPhoneContent.querySelectorAll('[data-npc-actor]').forEach(b => {
+          b.onclick = () => send({ type: 'select_npc_actor', npcId: screen.npcId, actorPlayerId: b.dataset.npcActor });
+        });
+        const btnBack = document.getElementById('btnBackHub');
+        if (btnBack) btnBack.onclick = () => send({ type: 'close_phone_info' });
+        return;
+      }
+
       // Dialogue PNJ
       if (screen && screen.type === 'npc_dialogue') {
         elPhoneContent.innerHTML = `
           <h3 class="phone-title">💬 ${escapeHtml(screen.npcName)}</h3>
+          <div class="muted">Personnage en train de parler : <strong>${escapeHtml(screen.actorName || '')}</strong></div>
           <p class="phone-text">${escapeHtml(screen.text)}</p>
           <div class="phone-spacer"></div>
-          ${canAct ? screen.choices.map(c => `<button class="phone-choice-btn" data-npc-choice="${c.id}">${escapeHtml(c.label)}</button>`).join('') : `<p class="muted">${escapeHtml(active.name)} répond...</p>`}
+          ${canAct ? screen.choices.map(c => `<button class="phone-choice-btn" data-npc-choice="${c.id}">${escapeHtml(c.label)}</button>`).join('') : `<p class="muted">En attente de la réponse...</p>`}
           ${canAct ? `<button id="btnBackHub" class="btn-light">← Retour</button>` : ''}
         `;
         elPhoneContent.querySelectorAll('[data-npc-choice]').forEach(b => {
-          b.onclick = () => send({ type: 'npc_choice', npcId: screen.npcId, choiceId: b.dataset.npcChoice });
+          b.onclick = () => send({ type: 'npc_choice', npcId: screen.npcId, actorPlayerId: screen.actorPlayerId, choiceId: b.dataset.npcChoice });
         });
         const btnBack = document.getElementById('btnBackHub');
         if (btnBack) btnBack.onclick = () => send({ type: 'close_phone_info' });
@@ -761,17 +800,10 @@
         return;
       }
 
-      // HUB DE LA TUILE (PNJ, Ennemis, Fouille, Explorer)
+      // HUB DE LA TUILE (PNJ, Ennemis, Objet spécial ?, PvP sur Tuile 2, Explorer)
       const eff = active?.effective;
       const onExplore = active && gameState.exploreSpot && active.x === gameState.exploreSpot.x && active.y === gameState.exploreSpot.y;
       const nearSearch = active && gameState.searchSpot && !gameState.searchSpot.searched && manhattan(active, gameState.searchSpot) <= 1;
-
-      const holderBar = active ? `
-        <div class="phone-holder-bar">
-          <span class="dot" style="background:${characters[active.charId]?.color || '#ccc'}"></span>
-          <span>📱 Téléphone dans les mains de <strong>${escapeHtml(active.name)}</strong></span>
-        </div>
-      ` : '';
 
       const npcsHtml = gameState.npcs.map(npc => {
         if (npc.talked) {
@@ -804,7 +836,7 @@
         return `<button class="entity-card ${ok ? 'attack-ready' : ''}" data-enemy="${en.id}" ${ok ? '' : 'disabled'}>
           <span>
             ${escapeHtml(en.name)}
-            <span class="entity-sub">${ok ? 'À portée ! Cliquer pour attaquer (1 action)' : `Trop loin (dist ${dist}, portée ${eff?.range || 1})`}</span>
+            <span class="entity-sub">${ok ? `À portée ! Attaquer (Déf ennemi: ${en.defense || 1})` : `Trop loin (dist ${dist}, portée ${eff?.range || 1})`}</span>
           </span>
           <span class="hp-badge">❤️ ${en.hp}/${en.maxHp}</span>
         </button>`;
@@ -814,17 +846,40 @@
         <button class="entity-card ${gameState.searchSpot.searched ? 'dead' : (canAct && active.actionsLeft > 0 && nearSearch ? 'ready-card' : '')}" id="btnSearchSpot" ${canAct && active.actionsLeft > 0 && nearSearch ? '' : 'disabled'}>
           <span>
             ? ${escapeHtml(gameState.searchSpot.label)}
-            <span class="entity-sub">${gameState.searchSpot.searched ? 'Déjà fouillé' : (nearSearch ? 'Cliquer pour fouiller (Dé + Intel.)' : `Approche-toi du ? (dist ${active ? manhattan(active, gameState.searchSpot) : '?'})`)}</span>
+            <span class="entity-sub">${gameState.searchSpot.searched ? 'Objet spécial récupéré' : (nearSearch ? 'Cliquer pour fouiller (dé pair = objet spécial)' : `Approche-toi du ? (dist ${active ? manhattan(active, gameState.searchSpot) : '?'})`)}</span>
           </span>
-          <span class="hp-badge">${gameState.searchSpot.searched ? 'Fait' : (nearSearch ? '🔍 Fouiller' : 'Loin')}</span>
+          <span class="hp-badge">${gameState.searchSpot.searched ? 'Fait' : (nearSearch ? '✨ Fouiller' : 'Loin')}</span>
         </button>
       ` : '';
 
+      // Sur la Tuile 2 (Boss final), les joueurs peuvent s'attaquer entre eux !
+      let pvpHtml = '';
+      if (gameState.tileNumber >= 2 && active) {
+        const others = gameState.players.filter(p => p.id !== active.id);
+        if (others.length) {
+          pvpHtml = `<div class="muted" style="margin-top:4px;">⚔️ Combat entre joueurs (Tuile finale) :</div>` + others.map(pl => {
+            if (pl.hp <= 0) {
+              return `<div class="entity-card dead"><span>${escapeHtml(pl.name)}</span><span class="dead-badge">KO</span></div>`;
+            }
+            const dist = manhattan(active, pl);
+            const inRange = eff && dist <= eff.range;
+            const ok = canAct && active.actionsLeft > 0 && inRange;
+            return `<button class="entity-card ${ok ? 'attack-ready' : ''}" data-pvp="${pl.id}" ${ok ? '' : 'disabled'}>
+              <span>
+                <span class="dot" style="background:${characters[pl.charId]?.color || '#ccc'}"></span> ${escapeHtml(pl.name)}
+                <span class="entity-sub">${ok ? 'À portée ! Cliquer pour attaquer ce joueur' : `Trop loin (dist ${dist}, portée ${eff?.range || 1})`}</span>
+              </span>
+              <span class="hp-badge">❤️ ${pl.hp}/${pl.maxHp}</span>
+            </button>`;
+          }).join('');
+        }
+      }
+
       elPhoneContent.innerHTML = `
-        ${holderBar}
         ${npcsHtml}
         ${enemiesHtml}
         ${searchHtml}
+        ${pvpHtml}
         <div class="phone-spacer"></div>
         <button id="btnExplore" class="btn-green" ${canAct && active.actionsLeft > 0 && onExplore ? '' : 'disabled'}>
           ${onExplore ? '🧭 Explorer la prochaine tuile !' : 'Explorer (va sur la case grise EXP)'}
@@ -835,10 +890,13 @@
         b.onclick = () => send({ type: 'interact_npc', npcId: b.dataset.npc });
       });
       elPhoneContent.querySelectorAll('[data-enemy]').forEach(b => {
-        b.onclick = () => send({ type: 'roll_dice', mode: 'attack', targetId: b.dataset.enemy });
+        b.onclick = () => send({ type: 'roll_dice', mode: 'attack', targetType: 'enemy', targetId: b.dataset.enemy });
+      });
+      elPhoneContent.querySelectorAll('[data-pvp]').forEach(b => {
+        b.onclick = () => send({ type: 'roll_dice', mode: 'attack', targetType: 'player', targetId: b.dataset.pvp });
       });
       const btnSearch = document.getElementById('btnSearchSpot');
-      if (btnSearch) btnSearch.onclick = () => send({ type: 'roll_dice', mode: 'search' });
+      if (btnSearch) btnSearch.onclick = () => send({ type: 'roll_dice', mode: 'search_special' });
       document.getElementById('btnExplore').onclick = () => send({ type: 'explore_tile' });
       return;
     }
@@ -877,6 +935,7 @@
     if (active.freeMoveLeft > 0) send({ type: 'roll_dice', mode: 'move_free' });
     else if (active.actionsLeft > 0) send({ type: 'roll_dice', mode: 'move_action' });
   };
+  btnRollSearchFree.onclick = () => send({ type: 'roll_dice', mode: 'search_free' });
   btnReset.onclick = () => {
     if (confirm('Réinitialiser la partie pour tout le monde ?')) {
       send({ type: 'reset_game' });
