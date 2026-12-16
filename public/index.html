@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Lost Thread — Prototype</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <strong>THE LOST THREAD</strong> <span class="badge">PROTO</span>
+      <span id="tileLabel" class="tile-label">Lobby</span>
+    </div>
+    <div class="topbar-right">
+      <span id="wsStatus" class="status-pill">Connexion...</span>
+      <button id="btnReset" class="btn-small">↻ Recommencer</button>
+    </div>
+  </header>
+
+  <!-- BANDEAU GUIDE : QUOI FAIRE MAINTENANT -->
+  <div class="guide-bar">
+    <div id="guideMain" class="guide-main">Connexion au serveur...</div>
+    <div id="guideLast" class="guide-last"></div>
+  </div>
+
+  <main class="layout">
+    <!-- COLONNE GAUCHE : PLATEAU PHYSIQUE SIMULÉ + DÉ + FICHE JOUEUR -->
+    <section class="tabletop-col">
+      <div class="board-header">
+        <div id="turnPills" class="turn-pills"></div>
+        <div class="legend">
+          <span><i class="dot" style="background:#e74c3c"></i> Ennemi (E)</span>
+          <span><i class="dot" style="background:#27ae60"></i> PNJ (M)</span>
+          <span><strong>?</strong> Fouille</span>
+          <span><i class="dot" style="background:#8a99ad"></i> Case Explorer</span>
+        </div>
+      </div>
+
+      <div id="board" class="board"></div>
+
+      <!-- ZONE BASSE : DÉ + FICHE JOUEUR (sans journal) -->
+      <div class="bottom-panels">
+        <!-- ENCART DÉ -->
+        <div class="box dice-box">
+          <div class="box-title">1. Dé & Déplacement</div>
+          <div class="dice-top">
+            <div id="diceFace" class="dice-face">-</div>
+            <div id="diceInfo" class="dice-info">Lance le dé pour te déplacer ou attaquer.</div>
+          </div>
+          <div id="diceButtons" class="dice-buttons">
+            <button id="btnRollMove" class="btn-yellow" disabled>🎲 Se déplacer</button>
+          </div>
+        </div>
+
+        <!-- FICHE JOUEUR (STYLE NFC / STATS) -->
+        <div class="box player-card">
+          <div class="card-header">
+            <strong id="cardPlayerName">Aucun joueur</strong>
+            <div id="playerSwatches" class="swatches" title="Cliquer pour inspecter un autre joueur"></div>
+          </div>
+          <div id="cardSub" class="card-sub">Fiche personnage (scan NFC)</div>
+          <div id="cardStats" class="stats-grid">
+            <div class="stat-row"><span>❤️ PV</span><strong id="statHp">-</strong></div>
+            <div class="stat-row"><span>🏃 Vitesse</span><strong id="statVitesse">-</strong></div>
+            <div class="stat-row"><span>⚔️ Force</span><strong id="statForce">-</strong></div>
+            <div class="stat-row"><span>🛡️ Défense</span><strong id="statDefense">-</strong></div>
+            <div class="stat-row"><span>✨ Magie</span><strong id="statMagie">-</strong></div>
+            <div class="stat-row"><span>🎯 Portée</span><strong id="statRange">-</strong></div>
+          </div>
+          <div class="stat-row small" style="margin-top:4px;">
+            <span>Moral (Cha / Cou / Int)</span>
+            <strong id="statMoral">-</strong>
+          </div>
+          <div id="cardEquip" class="card-equip">Équipement : —</div>
+          <div id="cardTurnActions" class="card-turn-actions"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLONNE DROITE : ENCART TÉLÉPHONE (APPLICATION COMPAGNON) -->
+    <aside class="phone-col">
+      <div class="phone-header-row">
+        <span class="phone-label">📱 Téléphone (App compagnon)</span>
+        <span id="phoneStepBadge" class="phone-step-badge">Étape 1</span>
+      </div>
+      <div class="phone-frame">
+        <div id="phoneContent" class="phone-content">
+          <p>Connexion au serveur...</p>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
