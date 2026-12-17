@@ -329,7 +329,7 @@ function handleAction(clientId, msg) {
     const existing = state.players.find(p => p.ownerClientId === clientId && !p.isLocalBot);
     if (existing) {
       existing.name = name;
-    } else if (state.phase === 'lobby') {
+    } else if (state.phase === 'lobby' && state.players.length < 5) {
       ensurePlayerForClient(clientId, name);
     }
     broadcastState();
@@ -337,7 +337,7 @@ function handleAction(clientId, msg) {
   }
 
   if (type === 'add_local_player') {
-    if (state.phase !== 'lobby' || state.players.length >= 6) return;
+    if (state.phase !== 'lobby' || state.players.length >= 5) return;
     const id = 'p_' + crypto.randomBytes(3).toString('hex');
     state.players.push({
       id,
@@ -397,7 +397,7 @@ function handleAction(clientId, msg) {
       player.ready = true;
       state.setupPlayerIndex += 1;
       if (state.setupPlayerIndex >= state.players.length) {
-        if (state.traitorMode && state.players.length >= 2) {
+        if (state.traitorMode && state.players.length >= 3) {
           const idx = Math.floor(Math.random() * state.players.length);
           state.traitorPlayerId = state.players[idx].id;
           state.phase = 'role_reveal';
@@ -749,7 +749,7 @@ function handleAction(clientId, msg) {
           npcName: npc.name,
           actorPlayerId: actor.id,
           actorName: actor.name,
-          text: `« Halte ${actor.name} ! La forêt est dangereuse. Je peux t'aider… si tu sais y faire. »`,
+          text: `« Halte ${actor.name} ! La forêt est dangereuse. Je peux vous aider… si vous savez y faire. »`,
           choices: [
             { id: 'merch_talk', label: 'Négocier poliment (jet Charisme -> +1 Défense)' },
             { id: 'merch_heal', label: 'Demander un baume de soin (+4 PV)' },
@@ -764,8 +764,8 @@ function handleAction(clientId, msg) {
           actorPlayerId: actor.id,
           actorName: actor.name,
           text: npc.mood === 'amical'
-            ? `« ${actor.name}, votre réputation vous précède. Prends cette bénédiction contre l'Ombre ! »`
-            : `« ${actor.name}, je ne vous fais pas confiance... Prouve tes intentions ! »`,
+            ? `« ${actor.name}, votre réputation vous précède. Prenez cette bénédiction contre l'Ombre ! »`
+            : `« ${actor.name}, je ne vous fais pas confiance... Prouvez vos intentions ! »`,
           choices: [
             { id: 'ermite_bless', label: 'Accepter son aide (+2 Magie / +3 PV)' },
             { id: 'ermite_info', label: 'Lui demander un indice sur la corruption' }
